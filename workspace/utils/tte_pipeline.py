@@ -43,6 +43,15 @@ def qget(feat, key, default=""):
     return vals[0] if vals else default
 
 
+def save_fasta(rows, out_path, seq_key="TTE Sequence"):
+    with open(out_path, "w") as f:
+        for i, row in enumerate(rows):
+            seq_id = f"{row.get('File Locus', 'unknown')}_{row.get('RegionID', 'unknown')}_{row.get('CDS_locus_tag', 'unknown')}_{i}"
+            seq = row.get(seq_key, "")
+            if seq:
+                f.write(f">{seq_id}\n{seq}\n")
+
+
 def fpos(feat):
     return int(feat.location.start), int(feat.location.end)
 
@@ -137,7 +146,8 @@ def get_tte_records(gbk_path):
                         "Monomer Pairing": monomers_str,
                         "CDS_locus_tag": qget(cds, "locus_tag") or qget(cds, "locus_tags"),
                         "TTE Sequence": tte_seq,
-                        "TTE Length": len(tte_seq)
+                        "TTE Length": len(tte_seq),
+                        "Full Protein": qget(cds, "translation")
                     })
         return rows
 
@@ -172,6 +182,9 @@ def get_TTE_sim_single():
     if not output_file:
         output_file = unique_run
 
+    save_fasta_prompt = input("Do you want to save FASTA files for T-TE and full protein sequences? (y/N): ").strip().lower()
+    save_fastas = save_fasta_prompt in ["y", "yes"]
+
     os.makedirs("results/TTE", exist_ok=True)
 
     input_rows = get_tte_records(in_path)
@@ -193,6 +206,15 @@ def get_TTE_sim_single():
     df = pd.DataFrame(rows, columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag" , "TTE Length", "TTE Sequence", "Similarity"])
     df.to_csv(store_csv_path, index=False)
     print(f"Built {len(df)} rows for {store_csv_path.stem}")
+
+    if save_fastas:
+        all_unique_rows = refrence_rows + input_rows
+        tte_fasta_path = Path(f"results/TTE/{output_file}_TTE.fasta")
+        full_fasta_path = Path(f"results/TTE/{output_file}_full_proteins.fasta")
+        save_fasta(all_unique_rows, tte_fasta_path, "TTE Sequence")
+        save_fasta(all_unique_rows, full_fasta_path, "Full Protein")
+        print(f"Saved T-TE FASTA to {tte_fasta_path}")
+        print(f"Saved Full Protein FASTA to {full_fasta_path}")
 
 
 def get_TTE_sim_multiple():
@@ -225,6 +247,9 @@ def get_TTE_sim_multiple():
     output_file = input(f"Enter the output name (DEFAULT : results/TTE/{unique_run}.csv): ").strip()
     if not output_file:
         output_file = unique_run
+
+    save_fasta_prompt = input("Do you want to save FASTA files for T-TE and full protein sequences? (y/N): ").strip().lower()
+    save_fastas = save_fasta_prompt in ["y", "yes"]
 
     os.makedirs("results/TTE", exist_ok=True)
     gbk_files = []
@@ -262,6 +287,15 @@ def get_TTE_sim_multiple():
                                "TTE Sequence", "Similarity"])
     df.to_csv(store_csv_path, index=False)
     print(f"Built {len(df)} rows for {store_csv_path.stem}")
+
+    if save_fastas:
+        all_unique_rows = refrence_rows + input_rows
+        tte_fasta_path = Path(f"results/TTE/{output_file}_TTE.fasta")
+        full_fasta_path = Path(f"results/TTE/{output_file}_full_proteins.fasta")
+        save_fasta(all_unique_rows, tte_fasta_path, "TTE Sequence")
+        save_fasta(all_unique_rows, full_fasta_path, "Full Protein")
+        print(f"Saved T-TE FASTA to {tte_fasta_path}")
+        print(f"Saved Full Protein FASTA to {full_fasta_path}")
 
 
 def run_tte_pipeline():
