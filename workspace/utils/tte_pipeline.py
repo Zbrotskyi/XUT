@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+import os
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
+from Bio import SeqIO
+from tqdm.auto import tqdm
+from utils.clustral_utils import clustalo_pairwise_identity
+
+
+def get_similarity(in_seq: str, ref_seq: str):
+    if not in_seq or not ref_seq:
+        return None
+
+    try:
+        with tempfile.TemporaryDirectory() as tmpd:
+            tmpd = Path(tmpd)
+            in_out = tmpd / "Input.faa"
+            ref_out = tmpd / "Reference.faa"
+
+            in_out.write_text(f">Input_TTE\n{in_seq}\n")
+            ref_out.write_text(f">Reference_TTE\n{ref_seq}\n")
+
+            similarity = clustalo_pairwise_identity(str(in_out), str(ref_out))
+            # if your clustalo_pairwise_identity returns a list, extract the single float:
+            if isinstance(similarity, list) and similarity:
+                # Expecting one pair only
+                # Pull the 'identity' field if present
+                if isinstance(similarity[0], dict) and "identity" in similarity[0]:
+                    return similarity[0]["identity"]
+                else:
+                    return float(similarity[0])
+            return similarity
+    except Exception as e:
+        print(f" Error processing similarity: {e}")
+        return None
+
+
+def qget(feat, key, default=""):
+    vals = feat.qualifiers.get(key, [])
+    return vals[0] if vals else default
+
+
+def fpos(feat):
+    return int(feat.location.start), int(feat.location.end)
+
+
+def overlaps(a, b, c, d):
+    return not (b <= c or d <= a)
+
+
+def is_protocore(feat):
+    return feat.type == "protocluster"
+
+
+def extract_tte_from_cds(cds_feat, feats_in_cds):
+    translation = qget(cds_feat, "translation")
+    if not translation:
+        return ""
+    strand = cds_feat.location.strand
+    cs, ce = fpos(cds_feat)
+    prot_len = len(translation)
+
+
+    pfams = [f for f in feats_in_cds if f.type == "PFAM_domain" or f.type == "aSDomain"]
+    # TE domains inside CDS
+    te_feats = [f for f in pfams if qget(f, "aSDomain") == "Thioesterase" and f.type == "PFAM_domain"]
+    if not te_feats:
+        return ""  # no TE => skip
+
+    te_feats.sort(key=lambda f: fpos(f)[0], reverse=(strand == -1))
+    te = te_feats[0]
+    te_start_nt, _ = fpos(te)
+    te_start_nt = qget(te, "protein_start")
+
+    # PP-binding/PCP/PMP inside CDS, upstream of TE
+    upstream_caps = {"PP-binding", "PCP", "PMP"}
+    temp_caps = [f for f in feats_in_cds if qget(f, "aSDomain") in upstream_caps]
+    if not temp_caps:
+        return ""
+    temp_caps.sort(key=lambda f: fpos(f)[0], reverse=(strand != -1))
+
+    anchor = temp_caps[0]
+
+    # find start AA index: prefer protein_start; fallback to nt mapping
+    ps = qget(anchor, "protein_start")
+    if te_start_nt > ps:
+        return translation[int(ps):]
+    else:
+        return ""
+
+
+def get_tte_records(gbk_path):
+
+    rows = []
+
+    for rec in SeqIO.parse(gbk_path, "genbank"):
+
+        name = rec.name
+        proto_regions = [f for f in rec.features if is_protocore(f)]
+        for r_idx, region in enumerate(proto_regions, start=1):
+            rs, re = fpos(region)
+            region_id = f"proto_core_{r_idx}"
+
+
+            mono_feats = [f for f in rec.features if overlaps(rs, re, *fpos(f)) and "monomer_pairings" in f.qualifiers]
+            mono_feats.sort(key=lambda f: fpos(f)[0])
+            monomers = []
+            for mf in mono_feats:
+                for v in mf.qualifiers.get("monomer_pairings", []):
+                    monomers.append(str(v))
+            monomers_str = " | ".join(monomers)
+
+
+            cds_list = [f for f in rec.features if f.type == "CDS" and overlaps(rs, re, *fpos(f))]
+
+
+            feats_in_region = [f for f in rec.features if overlaps(rs, re, *fpos(f))]
+
+            for cds in cds_list:
+                cs, ce = fpos(cds)
+
+                feats_in_cds = [f for f in feats_in_region if cs <= fpos(f)[0] and fpos(f)[1] <= ce]
+
+
+                has_te = any(f.type == "PFAM_domain" and qget(f, "aSDomain") == "Thioesterase" for f in feats_in_cds)
+                if not has_te:
+                    continue
+                tte_seq = extract_tte_from_cds(cds, feats_in_cds)
+                if tte_seq:
+                    rows.append({
+                        "File Name": gbk_path.name,
+                        "File Locus": name,
+                        "RegionID": region_id,
+                        "Monomer Pairing": monomers_str,
+                        "CDS_locus_tag": qget(cds, "locus_tag") or qget(cds, "locus_tags"),
+                        "TTE Sequence": tte_seq,
+                        "TTE Length": len(tte_seq)
+                    })
+        return rows
+
+def get_TTE_sim_single():
+
+    # --- Input file ---
+    while True:
+        file_path = input("Enter the input GenBank file path (or press ENTER to quit): ").strip()
+        if not file_path:  # user pressed enter
+            print("Exiting program.")
+            return
+        in_path = Path(file_path)
+        if in_path.is_file():
+            break
+        else:
+            print(f" Input file not found: {in_path}. Please try again.")
+
+    # --- Reference file ---
+    while True:
+        reference_path = input("Enter the reference GenBank file path (or press ENTER to quit): ").strip()
+        if not reference_path:  # user pressed enter
+            print("Exiting program.")
+            return
+        ref_path = Path(reference_path)
+        if ref_path.is_file():
+            break
+        else:
+            print(f" Reference file not found: {ref_path}. Please try again.")
+
+    unique_run = f"TTE_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    output_file = input(f"Enter the output name (DEFAULT : results/TTE/{unique_run}.csv): ").strip()
+    if not output_file:
+        output_file = unique_run
+
+    os.makedirs("results/TTE", exist_ok=True)
+
+    input_rows = get_tte_records(in_path)
+    refrence_rows = get_tte_records(ref_path)
+    if not refrence_rows:
+        print("No TTE extracted from Reference file, Please check again")
+    rows = []
+    if len(refrence_rows)>1:
+        print("Multiple TTE found in reference file")
+    # For each TE module in the reference, compare against each TE module in the input
+    for ref_row in refrence_rows:
+        ref_row["Similarity"] = "REFERENCE"
+        rows.append(ref_row)
+        for in_row in input_rows:
+            in_row["Similarity"] = get_similarity(str(ref_row["TTE Sequence"]),str(in_row["TTE Sequence"]))
+            rows.append(in_row)
+
+    store_csv_path = Path(f"results/TTE/{output_file}.csv")
+    df = pd.DataFrame(rows, columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag" , "TTE Length", "TTE Sequence", "Similarity"])
+    df.to_csv(store_csv_path, index=False)
+    print(f"Built {len(df)} rows for {store_csv_path.stem}")
+
+
+def get_TTE_sim_multiple():
+    # --- Get inputs from user ---
+    print("Please make sure the reference GenBank file is not inside the input folder.")
+    while True:
+        folder_path = input("Enter the input folder path containing GenBank files (or press ENTER to quit): ").strip()
+        if not folder_path:
+            print("Exiting program.")
+            return
+        in_folder = Path(folder_path)
+        if in_folder.is_dir():
+            break
+        else:
+            print(f" Input folder not found: {in_folder}. Please try again.")
+
+    # --- Reference file ---
+    while True:
+        reference_path = input("Enter the reference GenBank file path (or press ENTER to quit): ").strip()
+        if not reference_path:
+            print("Exiting program.")
+            return
+        ref_path = Path(reference_path)
+        if ref_path.is_file():
+            break
+        else:
+            print(f" Reference file not found: {ref_path}. Please try again.")
+
+    unique_run = f"TTE_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    output_file = input(f"Enter the output name (DEFAULT : results/TTE/{unique_run}.csv): ").strip()
+    if not output_file:
+        output_file = unique_run
+
+    os.makedirs("results/TTE", exist_ok=True)
+    gbk_files = []
+    for ext in ("*.gbk", "*.gb", "*.genbank"):
+        gbk_files.extend(in_folder.glob(ext))
+    gbk_files = sorted(set(gbk_files))
+
+    if not gbk_files:
+        print(f" No GenBank files found in folder: {in_folder}")
+        return
+
+    print("Number of GenBank files found:", len(gbk_files))
+    input_rows = []
+    for in_path in tqdm(gbk_files,desc="Getting TTE Sequences from Genebank files", unit="file"):
+        input_rows.extend(get_tte_records(in_path))
+
+    refrence_rows = get_tte_records(ref_path)
+
+    if not refrence_rows:
+        print("No TTE extracted from Reference file, Please check again")
+    rows = []
+    if len(refrence_rows) > 1:
+        print("Multiple TTE found in reference file")
+
+    for ref_row in refrence_rows:
+        ref_row["Similarity"] = "REFERENCE"
+        rows.append(ref_row)
+        for in_row in tqdm(input_rows, desc=f"Calculating Similarity for Input files with Reference {ref_row["File Locus"]} ", unit="file"):
+            in_row["Similarity"] = get_similarity(str(ref_row["TTE Sequence"]), str(in_row["TTE Sequence"]))
+            rows.append(in_row)
+
+    store_csv_path = Path(f"results/TTE/{output_file}.csv")
+    df = pd.DataFrame(rows,
+                      columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag", "TTE Length",
+                               "TTE Sequence", "Similarity"])
+    df.to_csv(store_csv_path, index=False)
+    print(f"Built {len(df)} rows for {store_csv_path.stem}")
+
+
+def run_tte_pipeline():
+    print("Enter the Choice:")
+    print("1. Single Comparison")
+    print("2. Multiple files for Comparison [HIGH THROUGHPUT] (Input is a path to folder contains all the Genebank files)")
+    choice = input("Enter 1 or 2: ").strip()
+    if choice == "1":
+        get_TTE_sim_single()
+    elif choice == "2":
+        get_TTE_sim_multiple()
+    else:
+        print("Invalid choice. Please enter 1 or 2. Exiting.")
+
+
+if __name__ == "__main__":
+    run_tte_pipeline()

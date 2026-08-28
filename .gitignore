@@ -1,0 +1,8 @@
+# Ignore all hidden folders (dot-folders)
+.*/
+
+# But do not ignore .git itself
+!.git/
+*.pyc
+models/*
+workspace/results

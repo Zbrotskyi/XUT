@@ -1,0 +1,39 @@
+,Name,3-letter-code,L-amino acid SMILES snippet,D-amino acid SMILES snippet,proline special case
+0,alanine,ala,[C@H](C),[C@@H](C),0
+1,arginine,arg,[C@H](CCCNC(=[NH2+])N),[C@@H](CCCNC(=[NH2+])N),0
+2,asparagine,asn,[C@H](CC(=O)N),[C@@H](CC(=O)N),0
+3,aspartic acid,asp,[C@H](CC(=O)[O-]),[C@@H](CC(=O)[O-]),0
+4,cysteine,cys,[C@H](CS),[C@@H](CS),0
+5,glutamine,gln,[C@H](CCC(=O)N),[C@@H](CCC(=O)N),0
+6,glutamic acid,glu,[C@H](CCC(=O)[O-]),[C@@H](CCC(=O)[O-]),0
+7,glycine,gly,C,C,0
+8,histidine,his,[C@H](Cc1nc[nH]c1),[C@@H](Cc1nc[nH]c1),0
+9,isoleucine,ile,[C@H]([C@@H](C)CC),[C@@H]([C@@H](C)CC),0
+10,leucine,leu,[C@H](CC(C)C),[C@@H](CC(C)C),0
+11,lysine,lys,[C@H](CCCC[NH3+]),[C@@H](CCCC[NH3+]),0
+12,phenylalanine,phe,[C@H](Cc1ccccc1),[C@@H](Cc1ccccc1),0
+13,proline,pro,[C@H](CC1),[C@@H](CC1),1
+14,serine,ser,[C@H](CO),[C@@H](CO),0
+15,threonine,thr,[C@H]([C@H](O)C),[C@@H]([C@H](O)C),0
+16,tryptophan,trp,[C@H](Cc1c[nH]c(cc2)c1(cc2)),[C@@H](Cc1c[nH]c(cc2)c1(cc2)),0
+17,tyrosine,tyr,[C@H](Cc1ccc(O)cc1),[C@@H](Cc1ccc(O)cc1),0
+18,valine,val,[C@H](C(C)C),[C@@H](C(C)C),0
+19,"2,3-dihydroxybenzoic acid","2,3-dhb",THROW ERROR,THROW ERROR,0
+20,"2,4-diaminobutyric acid",dab,[C@H](CC[NH3+]),[C@@H](CC[NH3+]),0
+21,2-aminoadipic acid,2-aaa,[C@H](CCCC(=O)[O-]),[C@@H](CCCC(=O)[O-]),0
+22,2-aminoisobutyric acid,aib,[C@H](C)(C),THROW ERROR,0
+23,"3,5-dihydroxyphenylglycine",dhpg,[C@H](c1cc(O)cc(O)c1),[C@@H](c1cc(O)cc(O)c1),0
+24,4-hydroxyphenylglycine,hpg,[C@H](c1ccc(O)cc1),[C@@H](c1ccc(O)cc1),0
+25,d-alanine,d-ala,[C@@H](C),THROW ERROR,0
+26,n5-formyl-n5-hydroxyornithine,form-oh-orn,[C@H](CCCN(C=O)O),[C@@H](CCCN(C=O)O),0
+27,n5-hydroxyornithine,oh-orn,[C@H](CCCNO),[C@@H](CCCNO),0
+28,r-beta-hydroxytyrosine,oh-tyr,[C@H]([C@@H](O)c1ccc(O)cc1),[C@@H]([C@@H](O)c1ccc(O)cc1),0
+29,anthranilic acid,aa,c(cc1)c(cc1),THROW ERROR,0
+30,beta-alanine,bala,CC,CC,0
+31,ornithine,orn,[C@H](CCC[NH3+]),[C@@H](CCC[NH3+]),0
+32,pipecolic acid,pip,[C@H](CCC1),[C@@H](CCC1),1
+33,salicylic acid,sal,THROW ERROR,THROW ERROR,0
+34,3-methylglutamic acid,3me-glu,[C@H]([C@H](C)CC(=O)[O-]),[C@@H]([C@H](C)CC(=O)[O-]),0
+35,4-methylproline,4me-pro,[C@H](C[C@H](C)1),[C@@H](C[C@H](C)1),1
+36,homoserine,hse,[C@H](CCO),[C@@H](CCO),0
+37,methionine,met,[C@H](CCSC),[C@@H](CCSC),0
