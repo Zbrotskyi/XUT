@@ -64,7 +64,7 @@ def is_protocore(feat):
     return feat.type == "protocluster"
 
 
-def extract_tte_from_cds(cds_feat, feats_in_cds):
+def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE"):
     translation = qget(cds_feat, "translation")
     if not translation:
         return ""
@@ -97,13 +97,16 @@ def extract_tte_from_cds(cds_feat, feats_in_cds):
     ps = qget(anchor, "protein_start")
     try:
         if int(te_start_nt) > int(ps):
-            return translation[int(ps):]
+            if mode == "TE":
+                return translation[int(te_start_nt):]
+            else:
+                return translation[int(ps):]
     except (ValueError, TypeError):
         pass
     return ""
 
 
-def get_tte_records(gbk_path):
+def get_tte_records(gbk_path, mode="TTE"):
 
     rows = []
 
@@ -139,7 +142,7 @@ def get_tte_records(gbk_path):
                 has_te = any(f.type == "PFAM_domain" and qget(f, "aSDomain") == "Thioesterase" for f in feats_in_cds)
                 if not has_te:
                     continue
-                tte_seq = extract_tte_from_cds(cds, feats_in_cds)
+                tte_seq = extract_tte_from_cds(cds, feats_in_cds, mode)
                 if tte_seq:
                     rows.append({
                         "File Name": gbk_path.name,
@@ -147,8 +150,8 @@ def get_tte_records(gbk_path):
                         "RegionID": region_id,
                         "Monomer Pairing": monomers_str,
                         "CDS_locus_tag": qget(cds, "locus_tag") or qget(cds, "locus_tags"),
-                        "TTE Sequence": tte_seq,
-                        "TTE Length": len(tte_seq),
+                        f"{mode} Sequence": tte_seq,
+                        f"{mode} Length": len(tte_seq),
                         "Full Protein": qget(cds, "translation")
                     })
     return rows
@@ -184,38 +187,41 @@ def get_TTE_sim_single():
     if not output_file:
         output_file = unique_run
 
-    save_fasta_prompt = input("Do you want to save FASTA files for T-TE and full protein sequences? (y/N): ").strip().lower()
+    extract_mode = input("Which sequence type to extract? (1: TTE [Default], 2: TE only): ").strip()
+    mode_str = "TE" if extract_mode == "2" else "TTE"
+
+    save_fasta_prompt = input(f"Do you want to save FASTA files for {mode_str} and full protein sequences? (y/N): ").strip().lower()
     save_fastas = save_fasta_prompt in ["y", "yes"]
 
     os.makedirs("results/TTE", exist_ok=True)
 
-    input_rows = get_tte_records(in_path)
-    refrence_rows = get_tte_records(ref_path)
+    input_rows = get_tte_records(in_path, mode_str)
+    refrence_rows = get_tte_records(ref_path, mode_str)
     if not refrence_rows:
-        print("No TTE extracted from Reference file, Please check again")
+        print(f"No {mode_str} extracted from Reference file, Please check again")
     rows = []
     if len(refrence_rows)>1:
-        print("Multiple TTE found in reference file")
+        print(f"Multiple {mode_str} found in reference file")
     # For each TE module in the reference, compare against each TE module in the input
     for ref_row in refrence_rows:
         ref_row["Similarity"] = "REFERENCE"
         rows.append(ref_row)
         for in_row in input_rows:
-            in_row["Similarity"] = get_similarity(str(ref_row["TTE Sequence"]),str(in_row["TTE Sequence"]))
+            in_row["Similarity"] = get_similarity(str(ref_row[f"{mode_str} Sequence"]),str(in_row[f"{mode_str} Sequence"]))
             rows.append(in_row)
 
     store_csv_path = Path(f"results/TTE/{output_file}.csv")
-    df = pd.DataFrame(rows, columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag" , "TTE Length", "TTE Sequence", "Similarity"])
+    df = pd.DataFrame(rows, columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag" , f"{mode_str} Length", f"{mode_str} Sequence", "Similarity"])
     df.to_csv(store_csv_path, index=False)
     print(f"Built {len(df)} rows for {store_csv_path.stem}")
 
     if save_fastas:
         all_unique_rows = refrence_rows + input_rows
-        tte_fasta_path = Path(f"results/TTE/{output_file}_TTE.fasta")
+        tte_fasta_path = Path(f"results/TTE/{output_file}_{mode_str}.fasta")
         full_fasta_path = Path(f"results/TTE/{output_file}_full_proteins.fasta")
-        save_fasta(all_unique_rows, tte_fasta_path, "TTE Sequence")
+        save_fasta(all_unique_rows, tte_fasta_path, f"{mode_str} Sequence")
         save_fasta(all_unique_rows, full_fasta_path, "Full Protein")
-        print(f"Saved T-TE FASTA to {tte_fasta_path}")
+        print(f"Saved {mode_str} FASTA to {tte_fasta_path}")
         print(f"Saved Full Protein FASTA to {full_fasta_path}")
 
 
@@ -250,7 +256,10 @@ def get_TTE_sim_multiple():
     if not output_file:
         output_file = unique_run
 
-    save_fasta_prompt = input("Do you want to save FASTA files for T-TE and full protein sequences? (y/N): ").strip().lower()
+    extract_mode = input("Which sequence type to extract? (1: TTE [Default], 2: TE only): ").strip()
+    mode_str = "TE" if extract_mode == "2" else "TTE"
+
+    save_fasta_prompt = input(f"Do you want to save FASTA files for {mode_str} and full protein sequences? (y/N): ").strip().lower()
     save_fastas = save_fasta_prompt in ["y", "yes"]
 
     os.makedirs("results/TTE", exist_ok=True)
@@ -265,38 +274,38 @@ def get_TTE_sim_multiple():
 
     print("Number of GenBank files found:", len(gbk_files))
     input_rows = []
-    for in_path in tqdm(gbk_files,desc="Getting TTE Sequences from Genebank files", unit="file"):
-        input_rows.extend(get_tte_records(in_path))
+    for in_path in tqdm(gbk_files,desc=f"Getting {mode_str} Sequences from Genebank files", unit="file"):
+        input_rows.extend(get_tte_records(in_path, mode_str))
 
-    refrence_rows = get_tte_records(ref_path)
+    refrence_rows = get_tte_records(ref_path, mode_str)
 
     if not refrence_rows:
-        print("No TTE extracted from Reference file, Please check again")
+        print(f"No {mode_str} extracted from Reference file, Please check again")
     rows = []
     if len(refrence_rows) > 1:
-        print("Multiple TTE found in reference file")
+        print(f"Multiple {mode_str} found in reference file")
 
     for ref_row in refrence_rows:
         ref_row["Similarity"] = "REFERENCE"
         rows.append(ref_row)
         for in_row in tqdm(input_rows, desc=f"Calculating Similarity for Input files with Reference {ref_row['File Locus']} ", unit="file"):
-            in_row["Similarity"] = get_similarity(str(ref_row["TTE Sequence"]), str(in_row["TTE Sequence"]))
+            in_row["Similarity"] = get_similarity(str(ref_row[f"{mode_str} Sequence"]), str(in_row[f"{mode_str} Sequence"]))
             rows.append(in_row)
 
     store_csv_path = Path(f"results/TTE/{output_file}.csv")
     df = pd.DataFrame(rows,
-                      columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag", "TTE Length",
-                               "TTE Sequence", "Similarity"])
+                      columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag", f"{mode_str} Length",
+                               f"{mode_str} Sequence", "Similarity"])
     df.to_csv(store_csv_path, index=False)
     print(f"Built {len(df)} rows for {store_csv_path.stem}")
 
     if save_fastas:
         all_unique_rows = refrence_rows + input_rows
-        tte_fasta_path = Path(f"results/TTE/{output_file}_TTE.fasta")
+        tte_fasta_path = Path(f"results/TTE/{output_file}_{mode_str}.fasta")
         full_fasta_path = Path(f"results/TTE/{output_file}_full_proteins.fasta")
-        save_fasta(all_unique_rows, tte_fasta_path, "TTE Sequence")
+        save_fasta(all_unique_rows, tte_fasta_path, f"{mode_str} Sequence")
         save_fasta(all_unique_rows, full_fasta_path, "Full Protein")
-        print(f"Saved T-TE FASTA to {tte_fasta_path}")
+        print(f"Saved {mode_str} FASTA to {tte_fasta_path}")
         print(f"Saved Full Protein FASTA to {full_fasta_path}")
 
 
