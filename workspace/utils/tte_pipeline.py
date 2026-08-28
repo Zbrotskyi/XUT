@@ -3,6 +3,7 @@ import os
 import tempfile
 from datetime import datetime
 from pathlib import Path
+import re
 
 import pandas as pd
 from Bio import SeqIO
@@ -64,7 +65,7 @@ def is_protocore(feat):
     return feat.type == "protocluster"
 
 
-def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE"):
+def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE", filter_motif=False):
     translation = qget(cds_feat, "translation")
     if not translation:
         return ""
@@ -93,6 +94,19 @@ def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE"):
 
     anchor = temp_caps[0]
 
+    if filter_motif:
+        ps_t = qget(anchor, "protein_start")
+        pe_t = qget(anchor, "protein_end")
+        if ps_t and pe_t:
+            try:
+                t_seq = translation[int(ps_t):int(pe_t)]
+                if not re.search(r'FF..GG.S', t_seq):
+                    return ""
+            except (ValueError, TypeError):
+                return ""
+        else:
+            return ""
+
     # find start AA index: prefer protein_start; fallback to nt mapping
     ps = qget(anchor, "protein_start")
     try:
@@ -106,7 +120,7 @@ def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE"):
     return ""
 
 
-def get_tte_records(gbk_path, mode="TTE"):
+def get_tte_records(gbk_path, mode="TTE", filter_motif=False):
 
     rows = []
 
@@ -142,7 +156,7 @@ def get_tte_records(gbk_path, mode="TTE"):
                 has_te = any(f.type == "PFAM_domain" and qget(f, "aSDomain") == "Thioesterase" for f in feats_in_cds)
                 if not has_te:
                     continue
-                tte_seq = extract_tte_from_cds(cds, feats_in_cds, mode)
+                tte_seq = extract_tte_from_cds(cds, feats_in_cds, mode, filter_motif)
                 if tte_seq:
                     rows.append({
                         "File Name": gbk_path.name,
@@ -193,10 +207,13 @@ def get_TTE_sim_single():
     save_fasta_prompt = input(f"Do you want to save FASTA files for {mode_str} and full protein sequences? (y/N): ").strip().lower()
     save_fastas = save_fasta_prompt in ["y", "yes"]
 
+    motif_prompt = input("Do you want to filter candidates by the presence of the FFxxGGxS motif in the upstream T domain? (y/N): ").strip().lower()
+    filter_motif = motif_prompt in ["y", "yes"]
+
     os.makedirs("results/TTE", exist_ok=True)
 
-    input_rows = get_tte_records(in_path, mode_str)
-    refrence_rows = get_tte_records(ref_path, mode_str)
+    input_rows = get_tte_records(in_path, mode_str, filter_motif)
+    refrence_rows = get_tte_records(ref_path, mode_str, filter_motif)
     if not refrence_rows:
         print(f"No {mode_str} extracted from Reference file, Please check again")
     rows = []
@@ -262,6 +279,9 @@ def get_TTE_sim_multiple():
     save_fasta_prompt = input(f"Do you want to save FASTA files for {mode_str} and full protein sequences? (y/N): ").strip().lower()
     save_fastas = save_fasta_prompt in ["y", "yes"]
 
+    motif_prompt = input("Do you want to filter candidates by the presence of the FFxxGGxS motif in the upstream T domain? (y/N): ").strip().lower()
+    filter_motif = motif_prompt in ["y", "yes"]
+
     os.makedirs("results/TTE", exist_ok=True)
     gbk_files = []
     for ext in ("*.gbk", "*.gb", "*.genbank"):
@@ -275,9 +295,9 @@ def get_TTE_sim_multiple():
     print("Number of GenBank files found:", len(gbk_files))
     input_rows = []
     for in_path in tqdm(gbk_files,desc=f"Getting {mode_str} Sequences from Genebank files", unit="file"):
-        input_rows.extend(get_tte_records(in_path, mode_str))
+        input_rows.extend(get_tte_records(in_path, mode_str, filter_motif))
 
-    refrence_rows = get_tte_records(ref_path, mode_str)
+    refrence_rows = get_tte_records(ref_path, mode_str, filter_motif)
 
     if not refrence_rows:
         print(f"No {mode_str} extracted from Reference file, Please check again")
