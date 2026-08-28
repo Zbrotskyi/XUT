@@ -95,10 +95,12 @@ def extract_tte_from_cds(cds_feat, feats_in_cds):
 
     # find start AA index: prefer protein_start; fallback to nt mapping
     ps = qget(anchor, "protein_start")
-    if te_start_nt > ps:
-        return translation[int(ps):]
-    else:
-        return ""
+    try:
+        if int(te_start_nt) > int(ps):
+            return translation[int(ps):]
+    except (ValueError, TypeError):
+        pass
+    return ""
 
 
 def get_tte_records(gbk_path):
@@ -149,7 +151,7 @@ def get_tte_records(gbk_path):
                         "TTE Length": len(tte_seq),
                         "Full Protein": qget(cds, "translation")
                     })
-        return rows
+    return rows
 
 def get_TTE_sim_single():
 
@@ -277,7 +279,7 @@ def get_TTE_sim_multiple():
     for ref_row in refrence_rows:
         ref_row["Similarity"] = "REFERENCE"
         rows.append(ref_row)
-        for in_row in tqdm(input_rows, desc=f"Calculating Similarity for Input files with Reference {ref_row["File Locus"]} ", unit="file"):
+        for in_row in tqdm(input_rows, desc=f"Calculating Similarity for Input files with Reference {ref_row['File Locus']} ", unit="file"):
             in_row["Similarity"] = get_similarity(str(ref_row["TTE Sequence"]), str(in_row["TTE Sequence"]))
             rows.append(in_row)
 
