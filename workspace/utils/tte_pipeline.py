@@ -199,7 +199,18 @@ def get_tte_records(gbk_path, mode="TTE", filter_motif=False, ignore_integrated=
                         f"{mode} Length": len(tte_seq),
                         "Full Protein": qget(cds, "translation")
                     })
-    return rows
+    
+    # Deduplicate by CDS_locus_tag to resolve overlapping protocluster regions
+    unique_rows = {}
+    for r in rows:
+        tag = r["CDS_locus_tag"]
+        if tag not in unique_rows:
+            unique_rows[tag] = r
+        else:
+            if len(r["Monomer Pairing"]) > len(unique_rows[tag]["Monomer Pairing"]):
+                unique_rows[tag] = r
+                
+    return list(unique_rows.values())
 
 def get_TTE_sim_single():
 
