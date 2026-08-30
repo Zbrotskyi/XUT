@@ -65,7 +65,7 @@ def is_protocore(feat):
     return feat.type == "protocluster"
 
 
-def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE", filter_motif=False):
+def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE", filter_motif=False, ignore_integrated=False):
     translation = qget(cds_feat, "translation")
     if not translation:
         return ""
@@ -94,6 +94,29 @@ def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE", filter_motif=False)
 
     anchor = temp_caps[0]
 
+    if ignore_integrated:
+        anchor_s, anchor_e = fpos(anchor)
+        te_s, te_e = fpos(te)
+        
+        if strand == 1:
+            gap_start = anchor_e
+            gap_end = te_s
+        else:
+            gap_start = te_e
+            gap_end = anchor_s
+            
+        has_integrated = False
+        for f in pfams:
+            fs, fe = fpos(f)
+            fc = (fs + fe) / 2
+            if gap_start < fc < gap_end:
+                d_name = qget(f, "aSDomain")
+                if d_name and d_name not in {"Thioesterase", "PP-binding", "PCP", "PMP"}:
+                    has_integrated = True
+                    break
+        if has_integrated:
+            return ""
+
     if filter_motif:
         ps_t = qget(anchor, "protein_start")
         pe_t = qget(anchor, "protein_end")
@@ -120,7 +143,7 @@ def extract_tte_from_cds(cds_feat, feats_in_cds, mode="TTE", filter_motif=False)
     return ""
 
 
-def get_tte_records(gbk_path, mode="TTE", filter_motif=False):
+def get_tte_records(gbk_path, mode="TTE", filter_motif=False, ignore_integrated=False):
 
     rows = []
 
@@ -156,7 +179,7 @@ def get_tte_records(gbk_path, mode="TTE", filter_motif=False):
                 has_te = any(f.type == "PFAM_domain" and qget(f, "aSDomain") == "Thioesterase" for f in feats_in_cds)
                 if not has_te:
                     continue
-                tte_seq = extract_tte_from_cds(cds, feats_in_cds, mode, filter_motif)
+                tte_seq = extract_tte_from_cds(cds, feats_in_cds, mode, filter_motif, ignore_integrated)
                 if tte_seq:
                     rows.append({
                         "File Name": gbk_path.name,
@@ -210,10 +233,13 @@ def get_TTE_sim_single():
     motif_prompt = input("Do you want to filter candidates by the presence of the FFxxGGxS motif in the upstream T domain? (y/N): ").strip().lower()
     filter_motif = motif_prompt in ["y", "yes"]
 
+    integrated_prompt = input("Do you want to ignore cases where there is an integrated domain between T and TE? (y/N): ").strip().lower()
+    ignore_integrated = integrated_prompt in ["y", "yes"]
+
     os.makedirs("results/TTE", exist_ok=True)
 
-    input_rows = get_tte_records(in_path, mode_str, filter_motif)
-    refrence_rows = get_tte_records(ref_path, mode_str, filter_motif)
+    input_rows = get_tte_records(in_path, mode_str, filter_motif, ignore_integrated)
+    refrence_rows = get_tte_records(ref_path, mode_str, filter_motif, ignore_integrated)
     if not refrence_rows:
         print(f"No {mode_str} extracted from Reference file, Please check again")
     rows = []
@@ -282,6 +308,9 @@ def get_TTE_sim_multiple():
     motif_prompt = input("Do you want to filter candidates by the presence of the FFxxGGxS motif in the upstream T domain? (y/N): ").strip().lower()
     filter_motif = motif_prompt in ["y", "yes"]
 
+    integrated_prompt = input("Do you want to ignore cases where there is an integrated domain between T and TE? (y/N): ").strip().lower()
+    ignore_integrated = integrated_prompt in ["y", "yes"]
+
     os.makedirs("results/TTE", exist_ok=True)
     gbk_files = []
     for ext in ("*.gbk", "*.gb", "*.genbank"):
@@ -295,9 +324,9 @@ def get_TTE_sim_multiple():
     print("Number of GenBank files found:", len(gbk_files))
     input_rows = []
     for in_path in tqdm(gbk_files,desc=f"Getting {mode_str} Sequences from Genebank files", unit="file"):
-        input_rows.extend(get_tte_records(in_path, mode_str, filter_motif))
+        input_rows.extend(get_tte_records(in_path, mode_str, filter_motif, ignore_integrated))
 
-    refrence_rows = get_tte_records(ref_path, mode_str, filter_motif)
+    refrence_rows = get_tte_records(ref_path, mode_str, filter_motif, ignore_integrated)
 
     if not refrence_rows:
         print(f"No {mode_str} extracted from Reference file, Please check again")

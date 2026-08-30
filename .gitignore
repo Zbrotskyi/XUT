@@ -8,3 +8,4 @@ models/*
 workspace/results
 NZ_KB913037.1.region029.gbk
 test_motif.py
+filter_fasta.py
