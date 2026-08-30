@@ -46,8 +46,8 @@ def qget(feat, key, default=""):
 
 def save_fasta(rows, out_path, seq_key="TTE Sequence"):
     with open(out_path, "w") as f:
-        for i, row in enumerate(rows):
-            seq_id = f"{row.get('File Locus', 'unknown')}_{row.get('RegionID', 'unknown')}_{row.get('CDS_locus_tag', 'unknown')}_{i}"
+        for row in rows:
+            seq_id = row.get("CDS_locus_tag", "unknown")
             seq = row.get(seq_key, "")
             if seq:
                 f.write(f">{seq_id}\n{seq}\n")
@@ -148,8 +148,15 @@ def get_tte_records(gbk_path, mode="TTE", filter_motif=False, ignore_integrated=
     rows = []
 
     for rec in SeqIO.parse(gbk_path, "genbank"):
-
         name = rec.name
+        org = rec.annotations.get("organism", "Unknown Organism")
+        source_feats = [f for f in rec.features if f.type == "source"]
+        strain = qget(source_feats[0], "strain", "") if source_feats else ""
+        if strain and strain not in org:
+            org_name = f"{org} {strain}"
+        else:
+            org_name = org
+
         proto_regions = [f for f in rec.features if is_protocore(f)]
         for r_idx, region in enumerate(proto_regions, start=1):
             rs, re = fpos(region)
@@ -184,6 +191,7 @@ def get_tte_records(gbk_path, mode="TTE", filter_motif=False, ignore_integrated=
                     rows.append({
                         "File Name": gbk_path.name,
                         "File Locus": name,
+                        "Organism Name": org_name,
                         "RegionID": region_id,
                         "Monomer Pairing": monomers_str,
                         "CDS_locus_tag": qget(cds, "locus_tag") or qget(cds, "locus_tags"),
@@ -254,12 +262,17 @@ def get_TTE_sim_single():
             rows.append(in_row)
 
     store_csv_path = Path(f"results/TTE/{output_file}.csv")
-    df = pd.DataFrame(rows, columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag" , f"{mode_str} Length", f"{mode_str} Sequence", "Similarity"])
+    df = pd.DataFrame(rows, columns=["File Name", "File Locus", "Organism Name", "RegionID", "Monomer Pairing", "CDS_locus_tag" , f"{mode_str} Length", f"{mode_str} Sequence", "Similarity"])
     df.to_csv(store_csv_path, index=False)
     print(f"Built {len(df)} rows for {store_csv_path.stem}")
 
+    all_unique_rows = refrence_rows + input_rows
+    attr_csv_path = Path(f"results/TTE/{output_file}_attributes.csv")
+    attr_df = pd.DataFrame(all_unique_rows, columns=["CDS_locus_tag", "Monomer Pairing", "File Locus", "Organism Name"]).drop_duplicates()
+    attr_df.to_csv(attr_csv_path, index=False)
+    print(f"Saved Attributes CSV to {attr_csv_path}")
+
     if save_fastas:
-        all_unique_rows = refrence_rows + input_rows
         tte_fasta_path = Path(f"results/TTE/{output_file}_{mode_str}.fasta")
         full_fasta_path = Path(f"results/TTE/{output_file}_full_proteins.fasta")
         save_fasta(all_unique_rows, tte_fasta_path, f"{mode_str} Sequence")
@@ -343,13 +356,18 @@ def get_TTE_sim_multiple():
 
     store_csv_path = Path(f"results/TTE/{output_file}.csv")
     df = pd.DataFrame(rows,
-                      columns=["File Name", "File Locus", "RegionID", "Monomer Pairing", "CDS_locus_tag", f"{mode_str} Length",
+                      columns=["File Name", "File Locus", "Organism Name", "RegionID", "Monomer Pairing", "CDS_locus_tag", f"{mode_str} Length",
                                f"{mode_str} Sequence", "Similarity"])
     df.to_csv(store_csv_path, index=False)
     print(f"Built {len(df)} rows for {store_csv_path.stem}")
 
+    all_unique_rows = refrence_rows + input_rows
+    attr_csv_path = Path(f"results/TTE/{output_file}_attributes.csv")
+    attr_df = pd.DataFrame(all_unique_rows, columns=["CDS_locus_tag", "Monomer Pairing", "File Locus", "Organism Name"]).drop_duplicates()
+    attr_df.to_csv(attr_csv_path, index=False)
+    print(f"Saved Attributes CSV to {attr_csv_path}")
+
     if save_fastas:
-        all_unique_rows = refrence_rows + input_rows
         tte_fasta_path = Path(f"results/TTE/{output_file}_{mode_str}.fasta")
         full_fasta_path = Path(f"results/TTE/{output_file}_full_proteins.fasta")
         save_fasta(all_unique_rows, tte_fasta_path, f"{mode_str} Sequence")
